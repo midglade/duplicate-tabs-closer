@@ -179,21 +179,49 @@ const initializeOptions = async () => {
     setEnvironment(storedOptions);
 };
 
-let _savingLocally = false;
+const _savingLocally = { gen: 0, handled: 0 };
 
-const setStoredOption = async (name, value, refresh) => {
-    const options = await getStoredOptions();
-    const storedOptions = options.storedOptions;
-    if (!storedOptions[name]) storedOptions[name] = { value: defaultOptions[name].value };
-    storedOptions[name].value = value;
-    _savingLocally = true;
-    await saveStoredOptions(storedOptions);
+const _saveOptionsLocally = async (storedOptions) => {
+    _savingLocally.gen += 1;
+    const gen = _savingLocally.gen;
+    try {
+        await saveStoredOptions(storedOptions);
+    } finally {
+        setTimeout(() => {
+            if (_savingLocally.handled < gen) _savingLocally.handled = gen;
+        }, 0);
+    }
+};
+
+const setStoredOptions = async (entries, refresh = false) => {
+    const pairs = Array.isArray(entries) ? entries : Object.entries(entries || {});
+    const optionsData = await getStoredOptions();
+    const storedOptions = optionsData.storedOptions;
+    let changed = false;
+    const updatedNames = new Set();
+    for (const [name, value] of pairs) {
+        if (!(name in defaultOptions)) continue;
+        if (!storedOptions[name]) {
+            storedOptions[name] = { value: defaultOptions[name].value };
+            changed = true;
+        }
+        if (storedOptions[name].value !== value) {
+            storedOptions[name].value = value;
+            changed = true;
+        }
+        updatedNames.add(name);
+    }
+    if (changed) {
+        await _saveOptionsLocally(storedOptions);
+    }
     setOptions(storedOptions);
-    if (name === "onDuplicateTabDetected") setBadgeIcon();
-    else if (name === "keepEditedTab") syncEditGuard();
-    else if (name === "showBadgeIfNoDuplicateTabs" || name === "badgeColorNoDuplicateTabs" || name === "badgeColorDuplicateTabs") updateBadgeStyle();
+    if (updatedNames.has("onDuplicateTabDetected")) setBadgeIcon();
+    if (updatedNames.has("keepEditedTab")) syncEditGuard();
+    if (updatedNames.has("showBadgeIfNoDuplicateTabs") || updatedNames.has("badgeColorNoDuplicateTabs") || updatedNames.has("badgeColorDuplicateTabs")) updateBadgeStyle();
     if (refresh) refreshGlobalDuplicateTabsInfo();
 };
+
+const setStoredOption = (name, value, refresh) => setStoredOptions([[name, value]], refresh);
 
 const options = {};
 

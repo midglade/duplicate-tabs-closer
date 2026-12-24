@@ -72,6 +72,7 @@ module.exports = [
                 setBadge: "readonly",
                 setBadgeIcon: "readonly",
                 setStoredOption: "readonly",
+                setStoredOptions: "readonly",
                 setTabBadgeBackgroundColor: "readonly",
                 setTabBadgeText: "readonly",
                 setWindowBadgeBackgroundColor: "readonly",

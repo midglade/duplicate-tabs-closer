@@ -5,71 +5,86 @@
 const isFromWebPage = (sender) => Boolean(sender && sender.tab) &&
     !(sender.url || "").startsWith(chrome.runtime.getURL(""));
 
+const _readyForMessage = () => (typeof ensureInitialized === "function" ? ensureInitialized() : Promise.resolve());
+
+const _HANDLED_ACTIONS = new Set([
+    "setStoredOption",
+    "setStoredOptions",
+    "getStoredOptions",
+    "getDuplicateTabs",
+    "closeDuplicateTabs",
+    "toggleMonitorPause",
+    "pauseMonitoring",
+    "resumeMonitoring",
+    "getMonitorPauseState"
+]);
+
 const handleMessage = (message, sender, response) => {
     if (!message || !message.action) return;
     if (message.action === "tabEdited") {
-        if (sender && sender.tab && sender.id === chrome.runtime.id) markTabEdited(sender.tab.id);
+        if (sender && sender.tab && sender.id === chrome.runtime.id) {
+            _readyForMessage().then(() => markTabEdited(sender.tab.id)).catch(() => {
+                // ignore
+            });
+        }
         return;
     }
     if (isFromWebPage(sender)) return;
-    switch (message.action) {
-        case "setStoredOption": {
-            if (!message.data || !(message.data.name in defaultOptions)) return response({});
-            setStoredOption(message.data.name, message.data.value, message.data.refresh).
-                then(() => response({})).catch(() => response({}));
-            return true;
-        }
-        case "setStoredOptions": {
-            if (!message.data || typeof message.data.options !== "object") return response({});
-            const opts = Object.entries(message.data.options).filter(([name]) => name in defaultOptions);
-            if (!opts.length) return response({});
-            Promise.all(opts.map(([name, value]) => setStoredOption(name, value, false))).
-                then(() => refreshGlobalDuplicateTabsInfo()).
-                then(() => response({})).
-                catch(() => response({}));
-            return true;
-        }
-        case "getStoredOptions": {
-            getStoredOptions().then(storedOptions => response({ data: storedOptions })).catch(() => response({}));
-            return true;
-        }
-        case "getDuplicateTabs": {
-            if (!message.data) return response({});
-            if (monitoringPaused) {
-                chrome.runtime.sendMessage({ action: "updateDuplicateTabsTable", data: { duplicateTabs: null } }).catch(() => {
-                // ignore: panel may not be open
-            });
-            } else {
-                requestDuplicateTabsFromPanel(message.data.windowId);
+    if (!_HANDLED_ACTIONS.has(message.action)) return;
+    _readyForMessage().then(async () => {
+        switch (message.action) {
+            case "setStoredOption": {
+                if (!message.data || !(message.data.name in defaultOptions)) return response({});
+                await setStoredOption(message.data.name, message.data.value, message.data.refresh);
+                return response({});
             }
-            response({});
-            break;
+            case "setStoredOptions": {
+                if (!message.data || typeof message.data.options !== "object" || message.data.options === null) return response({});
+                const opts = Object.entries(message.data.options).filter(([name]) => name in defaultOptions);
+                if (!opts.length) return response({});
+                await setStoredOptions(opts, true);
+                return response({});
+            }
+            case "getStoredOptions": {
+                const storedOptions = await getStoredOptions();
+                return response({ data: storedOptions });
+            }
+            case "getDuplicateTabs": {
+                if (!message.data) return response({});
+                if (monitoringPaused) {
+                    chrome.runtime.sendMessage({ action: "updateDuplicateTabsTable", data: { duplicateTabs: null } }).catch(() => {
+                        // ignore: panel may not be open
+                    });
+                } else {
+                    requestDuplicateTabsFromPanel(message.data.windowId);
+                }
+                return response({});
+            }
+            case "closeDuplicateTabs": {
+                if (!message.data) return response({});
+                closeDuplicateTabs(message.data.windowId, message.data.skipWhitelisted);
+                return response({});
+            }
+            case "toggleMonitorPause": {
+                await toggleMonitorPause();
+                return response(getMonitorPauseState());
+            }
+            case "pauseMonitoring": {
+                // data.minutes: 15 or 60 for a timed pause, null to pause until the browser restarts.
+                const minutes = message.data && typeof message.data.minutes === "number" ? message.data.minutes : null;
+                await pauseMonitoring(minutes);
+                return response(getMonitorPauseState());
+            }
+            case "resumeMonitoring": {
+                await resumeMonitoring();
+                return response(getMonitorPauseState());
+            }
+            case "getMonitorPauseState": {
+                return response(getMonitorPauseState());
+            }
         }
-        case "closeDuplicateTabs": {
-            if (!message.data) return response({});
-            closeDuplicateTabs(message.data.windowId, message.data.skipWhitelisted);
-            response({});
-            break;
-        }
-        case "toggleMonitorPause": {
-            toggleMonitorPause().then(() => response(getMonitorPauseState())).catch(() => response({}));
-            return true;
-        }
-        case "pauseMonitoring": {
-            // data.minutes: 15 or 60 for a timed pause, null to pause until the browser restarts.
-            const minutes = message.data && typeof message.data.minutes === "number" ? message.data.minutes : null;
-            pauseMonitoring(minutes).then(() => response(getMonitorPauseState())).catch(() => response({}));
-            return true;
-        }
-        case "resumeMonitoring": {
-            resumeMonitoring().then(() => response(getMonitorPauseState())).catch(() => response({}));
-            return true;
-        }
-        case "getMonitorPauseState": {
-            response(getMonitorPauseState());
-            break;
-        }
-    }
+    }).catch(() => response({}));
+    return true;
 };
 
 // Extension IDs allowed to control this extension through runtime.sendMessage.

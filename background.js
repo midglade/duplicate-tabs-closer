@@ -33,11 +33,26 @@ const initialize = async () => {
 	setBadgeIcon();
 	if (monitoringPaused) setPausedBadge();
 	if (!monitoringPaused) await refreshGlobalDuplicateTabsInfo();
-	startupBurst.active = true;
-	startupBurst.startedAt = Date.now();
-	startupBurst.timerId = setTimeout(() => {
-		startupBurst.active = false;
-	}, 3000);
+	let shouldStartBurst = true;
+	if (chrome.storage && chrome.storage.session) {
+		try {
+			const sessionState = await chrome.storage.session.get("startupBurstDone");
+			if (sessionState && sessionState.startupBurstDone) {
+				shouldStartBurst = false;
+			} else {
+				await chrome.storage.session.set({ startupBurstDone: true });
+			}
+		} catch {
+			// ignore: storage.session unavailable
+		}
+	}
+	if (shouldStartBurst) {
+		startupBurst.active = true;
+		startupBurst.startedAt = Date.now();
+		startupBurst.timerId = setTimeout(() => {
+			startupBurst.active = false;
+		}, 3000);
+	}
 };
 
 const onCreatedTab = async (tab) => {
@@ -268,9 +283,10 @@ if (chrome.alarms) chrome.alarms.onAlarm.addListener(async (alarm) => {
 // extension listed in TRUSTED_EXTERNAL_SENDER_IDS, or when multiple option pages are open simultaneously)
 chrome.storage.onChanged.addListener((changes, area) => {
 	if (area !== "local") return;
-	const wasSavingLocally = _savingLocally;
-	_savingLocally = false;
-	if (wasSavingLocally) return;
+	if (_savingLocally.handled < _savingLocally.gen) {
+		_savingLocally.handled = _savingLocally.gen;
+		return;
+	}
 	if (monitoringPaused) return;
 	let hasOptionChange = false;
 	for (const key of Object.keys(changes)) {

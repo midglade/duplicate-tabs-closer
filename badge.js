@@ -55,7 +55,7 @@ const getNbDuplicateTabs = (duplicateTabsGroups) => {
 	return nbDuplicateTabs;
 };
 
-const updateBadgeValue = async (nbDuplicateTabs, windowId, triggerTabId, windowTabs = null) => {
+const updateBadgeValue = async (nbDuplicateTabs, windowId, triggerTabId, windowTabs = null, allowOpenPopup = true) => {
 	if (tabsInfo.hasNbDuplicateTabs(windowId) && tabsInfo.getNbDuplicateTabs(windowId) === nbDuplicateTabs) {
 		return;
 	}
@@ -67,7 +67,7 @@ const updateBadgeValue = async (nbDuplicateTabs, windowId, triggerTabId, windowT
 	// hadPriorCount is true so the popup fires correctly.
 	// openPopup must be triggered before any await to preserve the synchronous event-callback
 	// context Firefox requires; await setBadge is moved after so callers still get completion.
-	if (options.openPopupOnDuplicateDetected && hadPriorCount && nbDuplicateTabs > prevCount) {
+	if (allowOpenPopup && options.openPopupOnDuplicateDetected && hadPriorCount && nbDuplicateTabs > prevCount) {
 		chrome.storage.session.set({ autoOpenedPopup: true, autoOpenedTabId: triggerTabId ?? null }).then(() => {
 			chrome.action.openPopup().catch(() => {
 				// Popup already open or dismissed: remove the stale flag we just wrote.
@@ -94,13 +94,16 @@ const updateBadgesValue = async (duplicateTabsGroups, windowId, triggerTabId) =>
 	if (options.searchInAllWindows) {
 		const [windows, allTabs] = await Promise.all([getWindows(), getTabs({})]);
 		if (!windows) return;
+		const popupWindowId = windows.some(w => w.id === windowId)
+			? windowId
+			: (windows.find(w => w.focused)?.id ?? windows[0]?.id);
 		await Promise.all(windows.map(w => {
 			const wTabs = allTabs ? allTabs.filter(t => t.windowId === w.id) : null;
-			return updateBadgeValue(nbDuplicateTabs, w.id, w.id === windowId ? triggerTabId : null, wTabs);
+			return updateBadgeValue(nbDuplicateTabs, w.id, w.id === windowId ? triggerTabId : null, wTabs, w.id === popupWindowId);
 		}));
 	}
 	else {
-		await updateBadgeValue(nbDuplicateTabs, windowId, triggerTabId);
+		await updateBadgeValue(nbDuplicateTabs, windowId, triggerTabId, null, true);
 	}
 };
 
