@@ -155,23 +155,28 @@ const loadMessageListener = () => {
 
 const contentScriptSender = { id: "dtc", url: "https://example.com/form", tab: { id: 7 } };
 
-test("a content script can report typed input for its own tab", () => {
+const flushMicrotasks = () => new Promise(resolve => setImmediate(resolve));
+
+test("a content script can report typed input for its own tab", async () => {
     const { calls, send } = loadMessageListener();
     send({ action: "tabEdited" }, contentScriptSender);
+    await flushMicrotasks();
     assert.deepEqual(calls, [["markTabEdited", 7]]);
 });
 
-test("a content script cannot change settings or close tabs", () => {
+test("a content script cannot change settings or close tabs", async () => {
     const { calls, send } = loadMessageListener();
     send({ action: "setStoredOption", data: { name: "keepEditedTab", value: true } }, contentScriptSender);
     send({ action: "closeDuplicateTabs", data: { windowId: 1 } }, contentScriptSender);
     send({ action: "toggleMonitorPause" }, contentScriptSender);
+    await flushMicrotasks();
     assert.deepEqual(calls, []);
 });
 
-test("extension pages, including the options page in a tab, keep full access", () => {
+test("extension pages, including the options page in a tab, keep full access", async () => {
     const { calls, send } = loadMessageListener();
     send({ action: "closeDuplicateTabs", data: { windowId: 1 } }, { id: "dtc", url: "chrome-extension://dtc/popup/popup.html" });
     send({ action: "toggleMonitorPause" }, { id: "dtc", url: "chrome-extension://dtc/optionPage/optionPage.html", tab: { id: 3 } });
+    await flushMicrotasks();
     assert.deepEqual(calls.map(c => c[0]), ["closeDuplicateTabs", "toggleMonitorPause"]);
 });

@@ -329,8 +329,9 @@ const setPanelOption = (details) => {
       if (el) el.value = value;
     }
     else {
-      const opt = getElement(`#${storedOption} option[value='${value}']`);
-      if (opt) opt.selected = true;
+      if (el && el.tagName === "SELECT" && Array.from(el.options).some(o => o.value === value)) {
+        el.value = value;
+      }
       if (storedOption === "onDuplicateTabDetected") changeAutoCloseOptionState(value, resize);
       else if (storedOption === "theme") applyTheme(value);
       else if (storedOption === "scope") updatePrioritizeActiveWindowState(value);

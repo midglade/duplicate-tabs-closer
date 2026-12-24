@@ -16,7 +16,12 @@ const isHttps = (url) => _HTTPS_RE.test(url);
 const _matchesParam = (name, patterns) => patterns.some(p => (p.endsWith("*") ? name.startsWith(p.slice(0, -1)) : name === p));
 
 const applyNormalizationRules = (url, rules) => {
-	const uri = new URL(url);
+	let uri;
+	try {
+		uri = new URL(url);
+	} catch {
+		return url;
+	}
 	for (const rule of rules) {
 		if (rule.type === "hostname") {
 			if (rule.regex.test(uri.hostname)) {
@@ -58,8 +63,12 @@ const getMatchingURL = (url) => {
 	}
 	if (options.ignorePathPart) {
 		if (isValidURL(matchingURL)) {
-			const uri = new URL(matchingURL);
-			if (uri.protocol !== "file:") matchingURL = uri.origin;
+			try {
+				const uri = new URL(matchingURL);
+				if (uri.protocol !== "file:") matchingURL = uri.origin;
+			} catch {
+				// ignore malformed URL
+			}
 		}
 	} else {
 		if (options.ignoreSearchPart) {
@@ -91,7 +100,12 @@ const _isIpOrSingleLabelHost = (hostname) => !hostname.includes(".") || hostname
 const getMatchPatternURL = (url) => {
 	if (options.urlRules.some(r => r.type === "hostname" || r.type === "url" || r.type === "pathdepth" || r.type === "stripparams" || r.type === "keepparams")) return null;
 	if (isValidURL(url)) {
-		const uri = new URL(url);
+		let uri;
+		try {
+			uri = new URL(url);
+		} catch {
+			return null;
+		}
 		if (uri.protocol !== "http:" && uri.protocol !== "https:") return null;
 		const hostname = uri.hostname;
 		if (options.ignore3w && !_isIpOrSingleLabelHost(hostname)) {

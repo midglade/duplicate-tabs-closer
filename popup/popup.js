@@ -216,6 +216,9 @@ const setPanelOptions = async () => {
     for (const storedOption in storedOptions) {
         const value = storedOptions[storedOption].value;
         const isLockedKey = lockedKeys.includes(storedOption);
+        if (storedOption === "whiteList" || storedOption === "badgeColorDuplicateTabs" || storedOption === "badgeColorNoDuplicateTabs") {
+            continue;
+        }
         if (storedOption === "environment") {
             if (value === "chrome") getElements(".containerItem").forEach(el => el.classList.toggle("hidden", true));
         }
@@ -276,8 +279,9 @@ const setPanelOptions = async () => {
             }
             // combobox
             else {
-                const opt = getElement(`#${storedOption} option[value='${value}']`);
-                if (opt) opt.selected = true;
+                if (el && el.tagName === "SELECT" && Array.from(el.options).some(o => o.value === value)) {
+                    el.value = value;
+                }
                 if (storedOption === "onDuplicateTabDetected") changeAutoCloseOptionState(value, false);
                 else if (storedOption === "theme") applyTheme(value);
                 else if (storedOption === "popupTwoColumns") applyTwoColumnsMode(value === "2");
@@ -399,8 +403,10 @@ const handleMessage = (message) => {
         resizeDuplicateTabsPanel();
     }
     if (message.action === "setStoredOption" && message.data.name === "onDuplicateTabDetected") {
-        const opt = getElement(`#onDuplicateTabDetected option[value='${message.data.value}']`);
-        if (opt) opt.selected = true;
+        const sel = document.getElementById("onDuplicateTabDetected");
+        if (sel && sel.tagName === "SELECT" && Array.from(sel.options).some(o => o.value === message.data.value)) {
+            sel.value = message.data.value;
+        }
         changeAutoCloseOptionState(message.data.value, true);
     }
 };
